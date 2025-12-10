@@ -121,6 +121,7 @@ git commit --amend --no-edit    # 重新进行最后一次提交，但不编辑c
 git branch                      # 查看本地分支
 git branch -a                   # 查看所有分支，包括远程
 git branch -r                   # 查看远程分支
+git branch -f main HEAD         # 强制移动分支到HEAD
 git branch -v                   # 详细输出（显示最近提交和上游分支）
 git branch -vv                  # 显示上游跟踪信息
 git branch --merged main        # 查看已合并到 main 的分支
