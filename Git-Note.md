@@ -55,7 +55,7 @@ git clone -o xxx <url>         # 指定远程仓库的自定义名称，而不�
 ```
 
 执行完`git init`后会在当前目录生成一个默认隐藏的`.git`文件夹，所有 git 相关的内容都在这个文件夹内，删除`.git`文件夹会让 git 失去控制，并且会损失岁所有的仓库版本管理信息。
-`git clone`在第一次克隆仓库时使用，之后更新仓库使用`pull`或者`fetch`，克隆的仓库会自动设置好上游。
+`git clone`在第一次克隆仓库时使用，之后更新仓库使用`pull`或者`fetch`，克隆的仓库会自动设置好上游，默认将远程仓库所有的对象和历史都复制过来。
 
 ###### 提交前的准备
 ``` bash
@@ -144,7 +144,7 @@ git branch -M new-name          # 强制重命名当前分支，初始化仓库�
 git branch -m old-name new-name # 重命名分支
 git branch -M old-name new-name # 强制重命名分支，初始化仓库时推荐
 
-git checkout <name>             # 切换分支/标签/提交，切换分支不影响已经在工作目录中的改动
+git checkout <name>             # 切换分支（可以是远程分支）/标签/提交，切换分支不影响已经在工作目录中的改动
 git switch <name>               # git 2.23+ 推荐方式
 git checkout -b <name>          # 创建并切换到新分支
 git switch -c <name>            # git 2.23+ 推荐方式
@@ -156,8 +156,9 @@ git merge <name> --no-ff        # 不使用fast forward合并，额外做出一�
 # merge带来的冲突用git add + git commit -m "conflict fixed"
 git rebase <name>               # 合并分支（变基）
 # rebase带来的冲突用git add + git rebase --continue
+git merge --abort               # 放弃合并
+git reset --merge               # 放弃合并，方式二
 
-# 如果不是文本文件发生冲突
 # 如果想保留当前分支的，用 git checkout --ours xxxxx.jpg
 # 如果想保留合并分支的，用 git checkout --theirs xxxxx.jpg
 
@@ -168,6 +169,7 @@ git cherry-pick <commit>        # 将指定的提交应用到当前分支，而�
 ``` bash
 git show                        # 显示最新提交的详细信息
 git show <commit>               # 显示特定提交
+git show <commit>:filename      # 显示特定提交的特定文件内容
 git show <tag>                  # 显示标签
 # show vs diff?
 # show显示提交与其父提交的差异，diff显示任意两个点的差异
@@ -176,6 +178,7 @@ git diff --staged               # 比较暂存区与最后一次提交的差异
 git diff --cached               # 同 --staged
 git diff <commit>               # 比较工作目录与特定提交的差异
 git diff <commit1> <commit2>    # 比较两个提交之间的差异
+git diff <commit1>:file1 <commit2>:file2 # 比较两个提交中特定文件之间的差异
 ```
 
 ###### 清理和仓储
@@ -194,28 +197,50 @@ git clean -fX                   # 只删除被忽略的文件
 
 # .gitignore模板：https://github.com/github/gitignore
 
-git stash                       # 临时保存当前工作目录的修改
+git stash                       # 临时保存当前工作目录已被跟踪文件的修改
 git stash -u                    # 包含未跟踪的文件
 git stash -a                    # 包含未跟踪和忽略的文件
 git stash push -m "xxx" -- file1.txt file2.txt # 只保存部分文件
 git stash save "xxxx"           # 临时保存当前工作目录的修改，配上文字
 git stash list                  # 查看stash列表       
 git stash pop                   # 恢复最近的一次stash，并从列表中删除它
+git stash pop n                 # 恢复指定的stash（如stash@{n}），并从列表中删除
 git stash pop stash@{n}         # 恢复指定的stash（如stash@{n}），并从列表中删除
 git stash apply                 # 恢复但不删除stash
+git stash apply n               # 同理
 git stash apply stash@{n}       # 同理
 git stash drop                  # 删除最近的一次stash
+git stash drop n                # 同理
 git stash drop stash@{n}        # 同理
+git stash branch                # 修改引用到一个新的分支上去
 # 可以把pop理解成apply+drop
+# stash不理解成打了一个包再覆盖，而是理解成一次merge
+# 不想用stash就干脆临时先提交上去，再切到其他分支处理，处理完后返回再用git reset --mixed
+# 但这种方法确保不要push
 ```
 
 ###### 文件恢复
 ``` bash
-git checkout <commit> <file>         # 从特定提交恢复单个文件到工作目录
-git checkout <commit> .              # 从特定提交恢复所有文件到工作目录
+git checkout <commit> <file>         # 将工作目录和暂存区中单个文件恢复到和源一致
+git checkout <commit> .              # 将工作目录和暂存区中所有文件恢复到和源一致
+git checkout .                       # 将工作目录中所有文件恢复到暂存区的状态
 # 例如
 git checkout HEAD~2 .       # 用距离现在两个版本的文件来覆盖当前工作目录中的文件
-git restore --source=<commit> <file> # git 2.23+ 推荐方式
+git restore .                        # 工作区恢复到和暂存区一致
+git restore --source <commit> <file> # git 2.23+ 推荐方式，指定要恢复到的提交
+git restore --staged <file>          # 暂存区恢复到和HEAD一致（没有指定源默认是HEAD）
+git restore --staged --worktree <file> # 同时恢复工作区和暂存区
+# -S 是 --staged 的缩写，-W 是 --worktree 的缩写
+# 例如
+git restore --source <commit> <file> -SW
+# 总价上面的指令可以看出，下方两条指令功能上是等价的
+git checkout <commit> <file>         # 传统写法
+git restore --source <commit> <file> --worktree --staged # git 2.23+ 推荐方式
+# 同理，下方两条指令不等价
+git restore --source <commit> <file> # 只影响工作区，不影响暂存区
+git checkout <commit> <file>         # 默认同时影响两者
+# reset相对安全，只影响暂存区
+git reset <commit> <file> # 将暂存区中单个文件恢复到和HEAD一致（没有指定源默认是HEAD）
 ```
 
 ###### 修改历史
@@ -226,8 +251,9 @@ git reset <commit>  # 将当前分支的HEAD移动到指定提交，根据选项
 # --hard 移动HEAD指针，并重置暂存区和工作区
 # @可以替代HEAD
 # ORIG_HEAD指向危险操作之前HEAD的位置，例如分支合并或者是reset都算是危险操作
-git reset ORIG_HEAD --hard 
+git reset ORIG_HEAD --hard
 # 如果想恢复被--hard 删除的提交，可以使用git reflog（默认保留30天）找到提交哈希，然后再次reset回去（前提是垃圾回收还没发生）
+git revert <commit>  # 类似于cherry-pick的反向操作，push后想回退commit时一般会用
 git rebase -i HEAD~6 # 交互式重新整理最近6个提交
 ```
 
@@ -275,6 +301,10 @@ git log --no-merges --oneline
 # 按文件
 git log filename
 git log src/                            # 只看 src/ 目录的提交
+# HEAD比HEAD~3多了哪些提交（后面比前面的）
+git log HEAD~3..HEAD
+# 剔除HEAD和HEAD~3共有的提交后显示剩余的
+git log 
 
 git blame file.txt                      # 查看文件每一行的最后修改
 git blame <commit> filename.txt         # 指定特定提交
@@ -302,6 +332,7 @@ git push --force-with-lease     # 相比-f/--force更安全的强制推送
 git push origin -d feature-branch # 删除远程分支
 git push origin :feature-branch   # 删除远程分支，冒号写法
 
+git tag                         # 查看标签列表
 git tag v1.0.0-light            # 创建轻量标签
 git tag v1.0.0 -a -m "Release version 1.0.0" # 创建附注标签（推荐），两种标签信息量不同
 git tag -d v1.0.0               # 删除标签
@@ -309,6 +340,9 @@ git push --tags                 # 推送所有本地标签到远程仓库
 git push --all --tags           # 推送所有分支和所有标签
 git push origin --tags          # 指定推送到某个远程仓库
 git push origin v1.0.0          # 指定某个标签推送到某个远程仓库
+git push origin tag v1.0.0      # 指定某个标签推送到某个远程仓库
+git push origin -d tag-name     # 删除远程标签
+git push origin :tag-name       # 删除远程标签，冒号写法
 
 git fetch origin main           # 获取远程main分支的最新提交
 git fetch origin                # 获取所有远程分支的最新提交
@@ -320,6 +354,7 @@ git pull origin main            # 从origin远程的main分支拉取并合并到
 git pull                        # 简写形式（如果设置了上游分支），默认merge的形式合并
 git pull --rebase               # 不采用默认merge的形式，而是rebase的形式合并
 # pull = fetch + merge // pull = fetch + rebase
+# 远程分支的简写：@{u}
 ```
 
 ###### 设置Git
